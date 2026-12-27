@@ -21,6 +21,19 @@
     pulsePhase: 0,
   };
 
+  const keys = new Set();
+
+  const player = {
+    x: LOGICAL_WIDTH / 2 - 16,
+    y: LOGICAL_HEIGHT / 2 - 20,
+    width: 32,
+    height: 40,
+    speed: 190,
+    facing: "down",
+    isMoving: false,
+    walkTimer: 0,
+  };
+
   // Pre-generated static environment details (grass tufts, flowers, fireflies)
   const grassTufts = [];
   const flowers = [];
@@ -69,6 +82,11 @@
   function startGame() {
     game.state = GameState.PLAYING;
     game.elapsedTime = 0;
+    player.x = LOGICAL_WIDTH / 2 - player.width / 2;
+    player.y = LOGICAL_HEIGHT / 2 - player.height / 2;
+    player.facing = "down";
+    player.isMoving = false;
+    player.walkTimer = 0;
   }
 
   function togglePause() {
@@ -80,6 +98,8 @@
   }
 
   function handleKeyDown(event) {
+    keys.add(event.code);
+
     if (event.code === "Space" || event.code === "Enter") {
       if (game.state === GameState.MENU) {
         event.preventDefault();
@@ -90,7 +110,18 @@
         event.preventDefault();
         togglePause();
       }
+    } else if (
+      event.code === "ArrowUp" ||
+      event.code === "ArrowDown" ||
+      event.code === "ArrowLeft" ||
+      event.code === "ArrowRight"
+    ) {
+      event.preventDefault();
     }
+  }
+
+  function handleKeyUp(event) {
+    keys.delete(event.code);
   }
 
   function handleCanvasClick() {
@@ -101,11 +132,46 @@
     }
   }
 
+  function updatePlayer(dt) {
+    let dx = 0;
+    let dy = 0;
+
+    if (keys.has("ArrowLeft") || keys.has("KeyA")) dx -= 1;
+    if (keys.has("ArrowRight") || keys.has("KeyD")) dx += 1;
+    if (keys.has("ArrowUp") || keys.has("KeyW")) dy -= 1;
+    if (keys.has("ArrowDown") || keys.has("KeyS")) dy += 1;
+
+    if (dx !== 0 || dy !== 0) {
+      const length = Math.hypot(dx, dy);
+      dx /= length;
+      dy /= length;
+
+      if (Math.abs(dx) > Math.abs(dy)) {
+        player.facing = dx < 0 ? "left" : "right";
+      } else {
+        player.facing = dy < 0 ? "up" : "down";
+      }
+
+      player.x += dx * player.speed * dt;
+      player.y += dy * player.speed * dt;
+      player.isMoving = true;
+      player.walkTimer += dt * 10;
+    } else {
+      player.isMoving = false;
+      player.walkTimer = 0;
+    }
+
+    // Clamp player inside canvas boundaries
+    player.x = Math.max(0, Math.min(LOGICAL_WIDTH - player.width, player.x));
+    player.y = Math.max(0, Math.min(LOGICAL_HEIGHT - player.height, player.y));
+  }
+
   function update(dt) {
     game.pulsePhase += dt * 2.2;
 
     if (game.state === GameState.PLAYING) {
       game.elapsedTime += dt;
+      updatePlayer(dt);
     }
   }
 
@@ -383,6 +449,57 @@
     ctx.restore();
   }
 
+  function drawPlayer() {
+    const x = Math.round(player.x);
+    const y = Math.round(player.y);
+    const step = player.isMoving ? Math.sin(player.walkTimer) : 0;
+    const bob = player.isMoving ? Math.abs(Math.cos(player.walkTimer)) * 2 : 0;
+
+    // Ground shadow
+    pxRect(x + 4, y + 34, 24, 6, "rgba(0, 0, 0, 0.3)");
+
+    // Boots (animated walk cycle)
+    const leftBootOffset = step > 0.2 ? -3 : step < -0.2 ? 2 : 0;
+    const rightBootOffset = step < -0.2 ? -3 : step > 0.2 ? 2 : 0;
+    pxRect(x + 6, y + 30 + leftBootOffset, 8, 8, "#451a03");
+    pxRect(x + 18, y + 30 + rightBootOffset, 8, 8, "#451a03");
+
+    // Explorer tunic & belt
+    pxRect(x + 6, y + 16 - bob, 20, 16, "#2563eb");
+    pxRect(x + 6, y + 26 - bob, 20, 4, "#92400e");
+    pxRect(x + 14, y + 26 - bob, 4, 4, "#facc15"); // belt buckle
+
+    // Cape / backpack depending on facing
+    if (player.facing === "up") {
+      pxRect(x + 6, y + 16 - bob, 20, 14, "#b45309"); // backpack
+      pxRect(x + 8, y + 18 - bob, 16, 4, "#d97706");
+    } else if (player.facing === "left") {
+      pxRect(x + 22, y + 16 - bob, 6, 12, "#b45309");
+    } else if (player.facing === "right") {
+      pxRect(x + 4, y + 16 - bob, 6, 12, "#b45309");
+    }
+
+    // Arms
+    pxRect(x + 2, y + 18 - bob, 4, 10, "#fde68a");
+    pxRect(x + 26, y + 18 - bob, 4, 10, "#fde68a");
+
+    // Head
+    pxRect(x + 6, y + 2 - bob, 20, 16, "#fde68a");
+    // Hair / explorer hood
+    pxRect(x + 4, y - bob, 24, 8, "#7c2d12");
+    if (player.facing === "up") {
+      pxRect(x + 6, y + 4 - bob, 20, 12, "#7c2d12");
+    } else if (player.facing === "left") {
+      pxRect(x + 8, y + 8 - bob, 4, 4, "#0f172a"); // eye
+    } else if (player.facing === "right") {
+      pxRect(x + 20, y + 8 - bob, 4, 4, "#0f172a"); // eye
+    } else {
+      // Facing down: two eyes
+      pxRect(x + 10, y + 8 - bob, 4, 4, "#0f172a");
+      pxRect(x + 18, y + 8 - bob, 4, 4, "#0f172a");
+    }
+  }
+
   function render() {
     ctx.imageSmoothingEnabled = false;
     drawEnvironment();
@@ -390,8 +507,10 @@
     if (game.state === GameState.MENU) {
       drawMenu();
     } else if (game.state === GameState.PLAYING) {
+      drawPlayer();
       drawPlayingHUD();
     } else if (game.state === GameState.PAUSED) {
+      drawPlayer();
       drawPaused();
     }
   }
@@ -416,6 +535,7 @@
     initEnvironmentDetails();
 
     window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("keyup", handleKeyUp);
     canvas.addEventListener("click", handleCanvasClick);
 
     requestAnimationFrame(gameLoop);
